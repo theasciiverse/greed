@@ -31,8 +31,11 @@ jobs:
         include:
           - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04, kind: musl }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04, kind: zig }
-          - { target: aarch64-apple-darwin, os: macos-15, kind: native }
-          - { target: x86_64-apple-darwin, os: macos-15, kind: native }
+          # macOS is not built while GitHub's Mac runners are oversubscribed:
+          # macos-carry brings the archives over unchanged from MAC_FROM. To
+          # build on Mac again, restore these two lines and drop macos-carry.
+          # - { target: aarch64-apple-darwin, os: macos-15, kind: native }
+          # - { target: x86_64-apple-darwin, os: macos-15, kind: native }
           - { target: x86_64-pc-windows-msvc, os: windows-2022, kind: native }
           - { target: aarch64-pc-windows-msvc, os: windows-11-arm, kind: native }
     runs-on: ${{ matrix.os }}
@@ -91,8 +94,26 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  macos-carry:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MAC_FROM: "5.2-av.1"
+    steps:
+      - name: macOS archives from the previous release, unchanged
+        run: |
+          mkdir -p dist
+          gh release download "$MAC_FROM" -R "$GITHUB_REPOSITORY" -p '*-apple-darwin*' -D dist
+          ls -l dist
+          test "$(ls dist | wc -l)" -ge 2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carried-apple-darwin
+          path: dist/*
+
   release:
-    needs: build
+    needs: [build, macos-carry]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
